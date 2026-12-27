@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2B2F31">
+  <meta name="description" content="어느 날 어떤 근무를 했는지 적고 근무별 총횟수를 확인합니다. 기록은 이 기기에만 저장됩니다.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="근무 일기">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>근무 일기</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div id="app-scroll" class="app-scroll">
+    <div id="update-banner" class="update-banner" hidden></div>
+    <div class="topbar-band">
+      <header class="topbar">
+        <span class="brand">근무 일기</span>
+        <span class="topbar__unit" id="topbar-note"></span>
+      </header>
+    </div>
+    <main id="main" class="view" tabindex="-1">
+      <noscript><p class="notice">이 앱은 JavaScript가 필요합니다.</p></noscript>
+      <p class="muted boot">기록을 불러오는 중…</p>
+    </main>
+  </div>
+  <div class="fillbar" id="fillbar" hidden></div>
+  <nav class="tabs" id="tabs" aria-label="화면 전환">
+    <button type="button" class="tab" data-view="calendar">달력</button>
+    <button type="button" class="tab" data-view="stats">내 근무</button>
+    <button type="button" class="tab" data-view="settings">설정</button>
+  </nav>
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
+  <div class="toasts" aria-live="polite" id="toast"></div>
+</body>
+</html>
