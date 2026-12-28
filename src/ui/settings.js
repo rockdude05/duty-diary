@@ -1,5 +1,5 @@
 import { h, fill, button, dutyMark, formatDate, sheetFrame } from './dom.js';
-import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, isAutoMark, oldMarkDuties, makeDuty } from '../domain/model.js';
+import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, oldMarkDuties, makeDuty } from '../domain/model.js';
 import { hasRecords } from '../domain/records.js';
 
 const COLOR_NAMES = ['모래', '청록', '보라', '회색', '산호', '파랑', '초록', '분홍', '흰색'];
@@ -60,8 +60,8 @@ export function renderDutyForm(root, { state, duty, onSave, onDelete, onClose })
   const base = duty ?? makeDuty(state, '');
   const name = h('input', { type: 'text', id: 'duty-name', maxlength: NAME_MAX * 2, autocomplete: 'off', value: base.name });
   const mark = h('input', { type: 'text', id: 'duty-mark', maxlength: MARK_MAX * 2, autocomplete: 'off', value: base.mark });
-  // 짧은 표시를 직접 고치기 전까지는 이름을 따라간다
-  let follow = !duty || isAutoMark(base);
+  // 지금 규칙과 같은 표시만 이름을 따라간다. 예전 규칙의 표시나 직접 고친 표시는 저절로 바꾸지 않는다.
+  let follow = !duty || base.mark === defaultMark(base.name);
   const hidden = h('input', { type: 'checkbox', checked: base.hidden });
   const error = h('p', { class: 'form-error', role: 'alert' });
   let color = base.color;

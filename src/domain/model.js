@@ -42,11 +42,8 @@ export function defaultMark(name) {
   return (words.length > MARK_MAX ? [words[0], words[1], last] : words).map(first).join('');
 }
 
-/** 직접 고친 적이 없어 보이는 표시: 지금 규칙이나 1.1까지의 규칙(공백을 뺀 앞 두 글자)이 만든 값 */
-export const isAutoMark = ({ name, mark }) => mark === defaultMark(name) || mark === oldMark(name);
-
 /** 1.1까지의 규칙으로 만든 표시가 남은 근무. 일부러 적은 값일 수도 있어 저절로 바꾸지 않고 사용자가 누를 때만 바꾼다. */
-export const oldMarkDuties = (state) => state.duties.filter((d) => isAutoMark(d) && d.mark !== defaultMark(d.name));
+export const oldMarkDuties = (state) => state.duties.filter(({ name, mark }) => mark === oldMark(name) && mark !== defaultMark(name));
 
 export function renewMarks(state) {
   const old = new Set(oldMarkDuties(state));
