@@ -1,4 +1,4 @@
-import { h, fill, button, dutyMark, formatDate, formatMonth, weekdayName, SECURITY_NOTE } from './dom.js';
+import { h, fill, button, dutyMark, formatDate, formatMonth, formatKm, weekdayName, SECURITY_NOTE } from './dom.js';
 import { monthGrid, weekday, shiftMonth, compareDates, serviceProgress } from '../domain/dates.js';
 import { dayOf } from '../domain/records.js';
 import { yearSection } from './year.js';
@@ -9,11 +9,11 @@ const MARKS_MAX = 2;
 function pieces(state, date) {
   const byId = new Map(state.duties.map((d) => [d.id, d]));
   return dayOf(state, date).duties.flatMap((e) => [
-    e.done ? { duty: byId.get(e.dutyId), count: e.done, planned: false } : null,
+    e.done ? { duty: byId.get(e.dutyId), count: e.done, planned: false, km: e.km } : null,
     e.planned ? { duty: byId.get(e.dutyId), count: e.planned, planned: true } : null]).filter(Boolean);
 }
 
-export const pieceText = (p, date, today) => `${p.duty.name} ${p.planned ? (date > today ? '예정 ' : '예정(확인 전) ') : ''}${p.count}회`;
+export const pieceText = (p, date, today) => `${p.duty.name} ${p.planned ? (date > today ? '예정 ' : '예정(확인 전) ') : ''}${p.count}회${p.km === undefined ? '' : ` · ${formatKm(p.km)}`}`;
 
 function dayButton({ date, inMonth }, { state, today, selected, picked, onDate }) {
   const list = pieces(state, date);
@@ -74,7 +74,7 @@ function dutyCard({ state, totals, next, today, onDate }) {
       h('span', { class: 'pass__hint' }, '앞으로 설 날짜를 눌러 미리 적을 수 있습니다.'));
   return h('section', { class: 'pass', 'aria-label': '근무 요약' }, main,
     h('div', { class: 'pass__stub' },
-      h('span', { class: 'pass__label' }, totals.settled ? '복무 결산' : '지금까지'),
+      h('span', { class: 'pass__label', 'data-testid': 'card-km' }, `${totals.settled ? '복무 결산' : '지금까지'}${totals.km === null ? '' : ` ${formatKm(totals.km)}`}`),
       dial({ state, totals, today })));
 }
 

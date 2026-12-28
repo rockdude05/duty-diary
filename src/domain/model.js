@@ -2,11 +2,13 @@
 import { isDateOnly } from './dates.js';
 
 export const STORAGE_KEY = 'duty-diary:v1';
-export const STATE_VERSION = 1;
+/** 2판: 선 근무에 계기(km)를 적는다. 1판 앱은 모르는 값을 지우므로 판을 올려 읽지 못하게 한다. */
+export const STATE_VERSION = 2;
 /** styles.css의 .c0 ~ .c8 */
 export const COLOR_COUNT = 9;
 export const NAME_MAX = 20;
 export const MARK_MAX = 3;
+export const KM_MAX = 99999;
 
 export function createEmptyState() {
   return { version: STATE_VERSION, service: { start: null, end: null }, duties: [], days: {} };
@@ -16,6 +18,22 @@ export function createEmptyState() {
 export function newId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** 1판 기록을 2판으로. 늘어난 값(km)은 선택이라 판 번호만 바뀐다. */
+export function upgradeState(state) {
+  return state?.version === 1 ? { ...state, version: STATE_VERSION } : state;
+}
+
+const isKm = (n) => typeof n === 'number' && n >= 0 && n <= KM_MAX && Math.round(n * 10) / 10 === n;
+
+/** 계기 칸의 글자를 km로. 빈칸은 null(안 적음), 잘못된 값은 NaN. 반올림하지 않는다. */
+export function parseKm(text) {
+  const s = text.trim();
+  if (!s) return null;
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d?)?$/.test(s)) return NaN;
+  const km = Number(s.replace(/,/g, ''));
+  return isKm(km) ? km : NaN;
 }
 
 const length = (s) => [...s].length;
@@ -106,6 +124,7 @@ export function validateState(s) {
       if (!isObject(e) || !ids.has(e.dutyId)) return `${date}에 목록에 없는 근무가 있습니다.`;
       if (seen.has(e.dutyId)) return `${date}에 같은 근무가 두 번 들어 있습니다.`;
       if (!isCount(e.done) || !isCount(e.planned) || e.done + e.planned < 1) return `${date} 근무 횟수가 올바르지 않습니다.`;
+      if ('km' in e && (!e.done || !isKm(e.km))) return `${date} 근무의 계기가 올바르지 않습니다.`;
       seen.add(e.dutyId);
     }
   }

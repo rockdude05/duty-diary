@@ -1,5 +1,6 @@
 // 날짜별 기록을 바꾸고 세는 순수 함수. 받은 상태는 바꾸지 않고 새 상태를 돌려준다.
 // done = 실제로 선 횟수, planned = 아직 확인하지 않은 예정. 총횟수는 done만 센다.
+// km = 그날 그 근무에서 달린 거리의 합(계기). 선 근무에만 있고, 안 적었으면 값이 없다(0km와 다르다).
 
 const EMPTY = Object.freeze({ duties: [], note: '' });
 
@@ -8,7 +9,8 @@ export function dayOf(state, date) {
 }
 
 function withDay(state, date, day) {
-  const duties = day.duties.filter((e) => e.done + e.planned > 0).map(({ dutyId, done, planned }) => ({ dutyId, done, planned }));
+  const duties = day.duties.filter((e) => e.done + e.planned > 0)
+    .map(({ dutyId, done, planned, km }) => ({ dutyId, done, planned, ...(done > 0 && typeof km === 'number' ? { km } : {}) }));
   const note = day.note.trim() ? day.note : '';
   const days = { ...state.days };
   if (duties.length || note) days[date] = { duties, note };
@@ -99,15 +101,18 @@ export function removeDuty(state, id) {
 
 /* ---------- 집계 ---------- */
 
+/** 계기 더하기. 아무것도 안 적었으면 null. 0.1km 단위 정수로 더해 소수 오차를 막는다. */
+export const addKm = (sum, km) => (km === undefined ? sum : (Math.round((sum ?? 0) * 10) + Math.round(km * 10)) / 10);
+
 /**
- * 화면에 나오는 모든 횟수는 여기서만 센다.
+ * 화면에 나오는 모든 횟수와 계기 합계는 여기서만 센다.
  * 입대일·전역일이 모두 있고 전역일이 지났으면 그 기간(양끝 포함)만 센다(결산).
  */
 export function computeTotals(state, today) {
   const { start, end } = state.service;
   const settled = Boolean(start && end && today > end);
-  const rows = new Map(state.duties.map((duty) => [duty.id, { duty, done: 0, months: new Map(), dates: [] }]));
-  const out = { settled, period: settled ? { start, end } : null, total: 0, workdays: 0, upcoming: 0, unconfirmed: 0, outside: 0 };
+  const rows = new Map(state.duties.map((duty) => [duty.id, { duty, done: 0, km: null, months: new Map(), dates: [] }]));
+  const out = { settled, period: settled ? { start, end } : null, total: 0, km: null, workdays: 0, upcoming: 0, unconfirmed: 0, outside: 0 };
   for (const date of Object.keys(state.days).sort().reverse()) {
     const inside = !settled || (date >= start && date <= end);
     let worked = 0;
@@ -119,14 +124,18 @@ export function computeTotals(state, today) {
       worked += e.done;
       const row = rows.get(e.dutyId);
       row.done += e.done;
-      row.dates.push({ date, count: e.done });
-      row.months.set(date.slice(0, 7), (row.months.get(date.slice(0, 7)) ?? 0) + e.done);
+      row.km = addKm(row.km, e.km);
+      out.km = addKm(out.km, e.km);
+      row.dates.push({ date, count: e.done, km: e.km });
+      const month = date.slice(0, 7);
+      const m = row.months.get(month) ?? { month, count: 0, km: null };
+      row.months.set(month, { month, count: m.count + e.done, km: addKm(m.km, e.km) });
     }
     out.total += worked;
     if (worked) out.workdays += 1;
   }
   return { ...out, rows: [...rows.values()]
     .filter((r) => r.done > 0 || !r.duty.hidden)
-    .map((r) => ({ ...r, months: [...r.months].map(([month, count]) => ({ month, count })) }))
+    .map((r) => ({ ...r, months: [...r.months.values()] }))
     .sort((a, b) => b.done - a.done) };
 }

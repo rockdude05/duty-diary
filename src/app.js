@@ -1,7 +1,7 @@
 // 컨트롤러. 모든 변경은 commit()을 지난다: 최신 기록을 다시 읽고, 그 위에 적용하고, 저장에 성공한 뒤에만 화면을 바꾼다.
 import { seoulToday, compareDates } from './domain/dates.js';
 import { createEmptyState, validateDuty, validateService, renewMarks, STORAGE_KEY } from './domain/model.js';
-import { dayOf, setDay, fillDays, pendingEntries, resolvePlanned, resolveAll, nextPlanned, upsertDuty, moveDuty, removeDuty, computeTotals } from './domain/records.js';
+import { dayOf, setDay, fillDays, pendingEntries, resolvePlanned, resolveAll, nextPlanned, upsertDuty, moveDuty, removeDuty, addKm, computeTotals } from './domain/records.js';
 import { loadState, saveState, serializeBackup, parseBackup } from './storage.js';
 import { APP_VERSION } from './version.js';
 import { h, fill, button, dutyMark } from './ui/dom.js';
@@ -236,7 +236,7 @@ const backup = () => download(`근무일기-백업-${today}.json`, serializeBack
 function summary(s) {
   const days = Object.values(s.days);
   const sum = (key) => days.reduce((n, d) => n + d.duties.reduce((m, e) => m + e[key], 0), 0);
-  return { done: sum('done'), planned: sum('planned'), notes: days.filter((d) => d.note).length, duties: s.duties.length };
+  return { done: sum('done'), planned: sum('planned'), km: days.flatMap((d) => d.duties).reduce((n, e) => addKm(n, e.km), null), notes: days.filter((d) => d.note).length, duties: s.duties.length };
 }
 
 /** recovery: 읽지 못한 기록의 원문 */

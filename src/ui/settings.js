@@ -1,4 +1,4 @@
-import { h, fill, button, dutyMark, formatDate, sheetFrame } from './dom.js';
+import { h, fill, button, dutyMark, formatDate, formatKm, sheetFrame } from './dom.js';
 import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, oldMarkDuties, makeDuty } from '../domain/model.js';
 import { hasRecords } from '../domain/records.js';
 
@@ -115,7 +115,8 @@ export function renderRestoreConfirm(root, { current, incoming, exportedAt, onBa
     h('p', null, '지금 기록을 지우고 백업 파일의 내용으로 바꿉니다. 두 기록은 합쳐지지 않습니다.'),
     exportedAt ? h('p', { class: 'small muted' }, `백업한 때: ${new Date(exportedAt).toLocaleString('ko-KR')}`) : null,
     h('table', { class: 'compare' }, h('thead', null, h('tr', null, h('td', null), h('th', { scope: 'col' }, '지금'), h('th', { scope: 'col' }, '백업'))),
-      h('tbody', null, line('선 근무', (s) => `${s.done}회`), line('예정', (s) => `${s.planned}회`), line('일기', (s) => `${s.notes}일`), line('근무 종류', (s) => `${s.duties}개`))),
+      h('tbody', null, line('선 근무', (s) => `${s.done}회`), line('예정', (s) => `${s.planned}회`), line('총 계기', (s) => (s.km === null ? '—' : formatKm(s.km))), line('일기', (s) => `${s.notes}일`), line('근무 종류', (s) => `${s.duties}개`))),
+    current && current.km !== null && incoming.km === null ? h('p', { class: 'notice' }, '이 백업에는 계기가 없습니다. 복원하면 지금 적은 계기가 사라집니다.') : null,
     h('div', { class: 'btn-row' }, button(current ? '지금 기록 먼저 백업' : '지금 기록 원문 받기', onBackup)),
     error,
     h('div', { class: 'sheet__actions' }, button('백업으로 바꾸기', () => fill(error, onRestore() ?? null), { kind: 'danger', 'data-testid': 'restore' }), button('닫기', onClose)));

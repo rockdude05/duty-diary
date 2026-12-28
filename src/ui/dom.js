@@ -37,6 +37,9 @@ export function formatMonth(month) {
   return `${y}년 ${m}월`;
 }
 
+/** 1234.5 -> '1,234.5km' */
+export const formatKm = (km) => `${km.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}km`;
+
 /** 시트 머리와 본문 틀 */
 export function sheetFrame(root, title, onClose, ...body) {
   fill(root,

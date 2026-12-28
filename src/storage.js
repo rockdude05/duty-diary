@@ -1,5 +1,5 @@
 // 저장 모듈. 화면은 localStorage를 직접 만지지 않고 이 모듈만 거친다.
-import { STORAGE_KEY, STATE_VERSION, createEmptyState, validateState } from './domain/model.js';
+import { STORAGE_KEY, STATE_VERSION, createEmptyState, upgradeState, validateState } from './domain/model.js';
 
 export const BACKUP_APP_ID = 'duty-diary';
 const NEWER = '새 버전 앱이 저장한 기록입니다. 앱을 업데이트한 뒤 다시 열어 주세요.';
@@ -20,6 +20,7 @@ export function loadState(storage) {
     return { kind: 'corrupt', raw, error: '저장된 기록이 손상되어 읽을 수 없습니다.' };
   }
   if (state?.version > STATE_VERSION) return { kind: 'future', raw, error: NEWER };
+  state = upgradeState(state);
   const error = validateState(state);
   return error ? { kind: 'corrupt', raw, error } : { kind: 'ok', state, raw };
 }
@@ -62,7 +63,8 @@ export function parseBackup(text) {
   if (file?.app === 'airforce-leave-calendar') return { ok: false, error: '출타 장부(휴가 달력)의 백업입니다. 근무 일기의 백업 파일을 골라 주세요.' };
   if (file?.app !== BACKUP_APP_ID) return { ok: false, error: '근무 일기의 백업 파일이 아닙니다.' };
   if (file.state?.version > STATE_VERSION) return { ok: false, error: NEWER };
-  const error = validateState(file.state);
+  const state = upgradeState(file.state);
+  const error = validateState(state);
   if (error) return { ok: false, error: `백업 파일을 읽을 수 없습니다. ${error}` };
-  return { ok: true, state: file.state, exportedAt: Number.isNaN(Date.parse(file.exportedAt)) ? null : file.exportedAt };
+  return { ok: true, state, exportedAt: Number.isNaN(Date.parse(file.exportedAt)) ? null : file.exportedAt };
 }
