@@ -342,9 +342,10 @@ function updateLayout() {
   const next = isRoomy(ipad, clientWidth, clientHeight);
   if (next === roomy) return;
   roomy = next;
-  // 다시 그려도 펼친 항목과 초점을 잃지 않게 한다. 두 배치의 단추와 항목은 순서가 같다.
+  // 좁은 배치에서는 일기 카드의 초점과 연간 보기의 상세 칸이 사라진다.
   const open = [...main.querySelectorAll('details')].map((d) => d.open);
   const focused = document.activeElement;
+  const returnToCalendar = !roomy && focused?.matches(mode === 'year' ? '.day-detail *' : '.day-card');
   const focusRoot = focused?.closest('#fillbar') ?? main;
   const focusables = () => [...focusRoot.querySelectorAll('button, summary')];
   const at = focusables().indexOf(focused);
@@ -353,6 +354,10 @@ function updateLayout() {
   else sheet.before(tabs);
   render();
   main.querySelectorAll('details').forEach((d, i) => { d.open = open[i] ?? d.open; });
+  if (returnToCalendar) {
+    main.querySelector(mode === 'year' ? `[data-month="${month}"]` : `[data-date="${selected}"]`)?.focus();
+    return;
+  }
   (at < 0 ? focused : focusables()[at])?.focus({ preventScroll: true });
 }
 window.addEventListener('resize', updateLayout);
