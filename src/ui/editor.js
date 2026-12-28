@@ -96,11 +96,11 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
 
   draw();
   sheetFrame(root, formatDate(date, { year: true }), onClose,
-    heading, chosen, choices, newDuty.el,
-    h('p', { class: 'small muted' }, future ? '예정은 횟수에 들어가지 않습니다. 근무한 뒤 "섰음"을 누르면 셉니다.' : '계기에는 그 근무 때 달린 거리를 적습니다. 운전하지 않았으면 비워 두세요. 밤을 넘긴 근무는 시작한 날에 한 번만 적으세요.'),
-    h('div', { class: 'field' }, h('label', { for: 'day-note' }, '일기'), note, h('p', { class: 'small muted' }, SECURITY_NOTE)),
-    error,
-    h('div', { class: 'sheet__actions' }, button('저장', save, { kind: 'primary', 'data-testid': 'save-day' }), button('닫기', onClose)));
+    h('div', { class: 'editor' }, h('div', null, heading, chosen, choices, newDuty.el,
+    h('p', { class: 'small muted' }, future ? '예정은 횟수에 들어가지 않습니다. 근무한 뒤 "섰음"을 누르면 셉니다.' : '계기에는 그 근무 때 달린 거리를 적습니다. 운전하지 않았으면 비워 두세요. 밤을 넘긴 근무는 시작한 날에 한 번만 적으세요.')),
+    h('div', { class: 'editor__note' }, h('div', { class: 'field' }, h('label', { for: 'day-note' }, '일기'), note, h('p', { class: 'small muted' }, SECURITY_NOTE)),
+      error,
+      h('div', { class: 'sheet__actions' }, button('저장', save, { kind: 'primary', 'data-testid': 'save-day' }), button('닫기', onClose)))));
   return { isDirty: () => JSON.stringify(draft()) !== before || note.value !== day.note || !newDuty.isEmpty() };
 }
 

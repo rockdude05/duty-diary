@@ -49,11 +49,11 @@ export function sheetFrame(root, title, onClose, ...body) {
     h('div', { class: 'sheet__body' }, ...body));
 }
 
-/** 근무의 짧은 표시. planned면 점선. */
-export function dutyMark(duty, { planned = false, count = 1 } = {}) {
-  const tight = count > 1 && [...duty.mark].length > 2;
-  return h('span', { class: `mark c${duty.color}${planned ? ' mark--planned' : ''}${tight ? ' mark--tight' : ''}` },
-    h('span', { class: 'mark__text' }, duty.mark), count > 1 ? h('span', { class: 'mark__count' }, String(count)) : null);
+/** 근무의 짧은 표시. planned면 점선, full이면 짧은 표시 대신 이름 전체. */
+export function dutyMark(duty, { planned = false, count = 1, full = false } = {}) {
+  const tight = !full && count > 1 && [...duty.mark].length > 2;
+  return h('span', { class: `mark c${duty.color}${planned ? ' mark--planned' : ''}${tight ? ' mark--tight' : ''}${full ? ' mark--full' : ''}` },
+    h('span', { class: 'mark__text' }, full ? duty.name : duty.mark), count > 1 ? h('span', { class: 'mark__count' }, String(count)) : null);
 }
 
 export const SECURITY_NOTE = '부대 위치, 운행 경로, 인원, 시간표 같은 내용은 적지 마세요.';

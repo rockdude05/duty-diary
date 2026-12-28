@@ -12,7 +12,7 @@ const OFFLINE = {
 };
 export const offlineNote = (kind) => h('p', { class: 'small', 'data-testid': 'offline', 'data-kind': kind }, OFFLINE[kind]);
 
-export function renderSettings(root, { state, version, offline, standalone, onDuty, onMove, onRenewMarks, onService, onExport, onImport }) {
+export function renderSettings(root, { state, version, offline, standalone, ipad, onDuty, onMove, onRenewMarks, onService, onExport, onImport }) {
   const { start, end } = state.service;
   const old = oldMarkDuties(state);
   fill(root,
@@ -34,18 +34,18 @@ export function renderSettings(root, { state, version, offline, standalone, onDu
       button(start || end ? '고치기' : '입대일·전역일 넣기', onService, { 'data-testid': 'service' })),
     h('section', null,
       h('h2', { class: 'section-title' }, '백업'),
-      h('p', { class: 'small' }, '기록은 이 기기의 이 앱에만 있습니다. 휴대폰을 바꾸거나 브라우저 데이터를 지우면 사라지니 가끔 백업 파일을 받아 두세요.'),
+      h('p', { class: 'small' }, `기록은 이 기기의 이 앱에만 있습니다. ${ipad ? '아이폰의 기록과 저절로 맞춰지지 않습니다. 기기를' : '휴대폰을'} 바꾸거나 브라우저 데이터를 지우면 사라지니 가끔 백업 파일을 받아 두세요.`),
       h('div', { class: 'btn-row' }, button('백업 파일 받기', onExport, { kind: 'primary', 'data-testid': 'export' }), filePick('백업에서 복원', onImport)),
       h('details', { class: 'transfer' },
         h('summary', null, standalone ? 'Safari에 적은 기록 가져오기' : '홈 화면 앱으로 기록 옮기기'),
-        h('p', null, '아이폰에서는 Safari와 홈 화면 앱의 기록이 따로 저장되고 서로 맞춰지지 않습니다. 한 곳에서만 쓰세요.'),
+        h('p', null, `${ipad ? '아이패드' : '아이폰'}에서는 Safari와 홈 화면 앱의 기록이 따로 저장되고 서로 맞춰지지 않습니다. 한 곳에서만 쓰세요.`),
         h('ol', { class: 'rules' },
           h('li', null, '기록이 있는 Safari에서 근무 일기를 열고 설정의 "백업 파일 받기"를 눌러 파일 앱에 저장합니다.'),
           h('li', null, '홈 화면의 근무 일기 아이콘으로 앱을 열고 설정의 "백업에서 복원"에서 그 파일을 고릅니다.'),
           h('li', null, '총횟수가 같은지 확인한 뒤 홈 화면 앱만 씁니다.')))),
     h('section', null,
       h('h2', { class: 'section-title' }, '앱 정보'),
-      standalone ? null : h('p', { class: 'small' }, '홈 화면에 추가: 아이폰은 Safari의 공유 단추에서 "홈 화면에 추가", 안드로이드는 Chrome 메뉴에서 "앱 설치"를 누르세요.'),
+      standalone ? null : h('p', { class: 'small' }, ipad ? '홈 화면에 추가: Safari의 공유 단추에서 "홈 화면에 추가"를 누르세요.' : '홈 화면에 추가: 아이폰은 Safari의 공유 단추에서 "홈 화면에 추가", 안드로이드는 Chrome 메뉴에서 "앱 설치"를 누르세요.'),
       offlineNote(offline),
       h('p', { class: 'small muted' }, `근무 일기 ${version}`)));
 }

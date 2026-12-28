@@ -3,9 +3,10 @@ import { seoulToday, compareDates } from './domain/dates.js';
 import { createEmptyState, validateDuty, validateService, renewMarks, STORAGE_KEY } from './domain/model.js';
 import { dayOf, setDay, fillDays, pendingEntries, resolvePlanned, resolveAll, nextPlanned, upsertDuty, moveDuty, removeDuty, addKm, computeTotals } from './domain/records.js';
 import { loadState, saveState, serializeBackup, parseBackup } from './storage.js';
+import { isIPad, isRoomy } from './device.js';
 import { APP_VERSION } from './version.js';
 import { h, fill, button, dutyMark } from './ui/dom.js';
-import { renderCalendar } from './ui/calendar.js';
+import { renderCalendar, fitDays } from './ui/calendar.js';
 import { renderDayEditor, renderDutyPick, renderConfirm } from './ui/editor.js';
 import { renderStats } from './ui/stats.js';
 import { renderSettings, renderDutyForm, renderServiceForm, renderRestoreConfirm, filePick, offlineNote } from './ui/settings.js';
@@ -21,6 +22,7 @@ const storage = {
   setItem: (k, v) => window.localStorage.setItem(k, v),
 };
 const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const ipad = isIPad(window.navigator);
 
 let state = null;
 /** 마지막으로 읽거나 쓴 저장 원문 */
@@ -32,6 +34,8 @@ let mode = 'month';
 let view = 'calendar';
 /** 여러 날 채우기: { duty, isNew, dates: Map<날짜, 고를 때 예정이었는지> } */
 let filling = null;
+/** 넓은 배치(iPad 등). updateLayout()만 바꾼다. */
+let roomy = false;
 let sheetHandle = null;
 let offline = 'pending';
 let persistAsked = false;
@@ -313,22 +317,46 @@ function render() {
     if (t.dataset.view === view) t.setAttribute('aria-current', 'page');
     else t.removeAttribute('aria-current');
   }
+  main.dataset.view = view;
   main.classList.toggle('view--wide', view === 'calendar' && mode === 'year');
   renderFillBar();
   if (view === 'calendar') {
-    renderCalendar(main, { state, today, month, selected, mode, totals, standalone, picked: filling?.dates ?? null,
+    renderCalendar(main, { state, today, month, selected, mode, totals, standalone, ipad, roomy, picked: filling?.dates ?? null,
       next: nextPlanned(state, today), unconfirmed: pendingEntries(state, today).reduce((n, p) => n + p.planned, 0),
       firstRun: !state.duties.length && !Object.keys(state.days).length && !state.service.start && !end,
       onDate: pickDate, onMonth: showMonth, onEdit: editDay, onConfirm: openConfirm, onFill: startFill,
       onMode: (m) => { mode = m; render(); refocus(`[data-mode="${m}"]`); },
       onOpenMonth: (m) => { mode = 'month'; showMonth(m); scrollTop(); refocus('[data-mode="month"]'); } });
+    fitDays(main);
   } else if (view === 'stats') {
-    renderStats(main, { totals, onConfirm: openConfirm, onService: editService, hasService: Boolean(state.service.start && end) });
+    renderStats(main, { totals, roomy, onConfirm: openConfirm, onService: editService, hasService: Boolean(state.service.start && end) });
   } else {
-    renderSettings(main, { state, version: APP_VERSION, offline, standalone, onDuty: editDuty, onMove: moveInList,
+    renderSettings(main, { state, version: APP_VERSION, offline, standalone, ipad, onDuty: editDuty, onMove: moveInList,
       onRenewMarks: () => { const error = commit(renewMarks, '달력 표시를 바꿨습니다.'); if (error) toast(error, true); }, onService: editService, onExport: backup, onImport: (f) => importFile(f) });
   }
 }
+
+/** 창 크기에 맞는 배치로 바꾼다. 넓으면 화면 전환 단추를 머리말로 올려 달력이 높이를 다 쓰게 한다. */
+function updateLayout() {
+  const { clientWidth, clientHeight } = document.documentElement;
+  const next = isRoomy(ipad, clientWidth, clientHeight);
+  if (next === roomy) return;
+  roomy = next;
+  // 다시 그려도 펼친 항목과 초점을 잃지 않게 한다. 두 배치의 단추와 항목은 순서가 같다.
+  const open = [...main.querySelectorAll('details')].map((d) => d.open);
+  const focused = document.activeElement;
+  const focusRoot = focused?.closest('#fillbar') ?? main;
+  const focusables = () => [...focusRoot.querySelectorAll('button, summary')];
+  const at = focusables().indexOf(focused);
+  document.documentElement.classList.toggle('roomy', roomy);
+  if (roomy) $('topbar-note').before(tabs);
+  else sheet.before(tabs);
+  render();
+  main.querySelectorAll('details').forEach((d, i) => { d.open = open[i] ?? d.open; });
+  (at < 0 ? focused : focusables()[at])?.focus({ preventScroll: true });
+}
+window.addEventListener('resize', updateLayout);
+new ResizeObserver(() => fitDays(main)).observe(main);
 
 const downloadRaw = (raw) => download(`근무일기-원문-${today}.txt`, raw);
 
@@ -336,6 +364,8 @@ const downloadRaw = (raw) => download(`근무일기-원문-${today}.txt`, raw);
 function renderRecovery({ kind, raw, error }) {
   state = null;
   filling = null;
+  delete main.dataset.view;
+  main.classList.remove('view--wide');
   renderFillBar();
   tabs.hidden = true;
   closeSheet();
@@ -412,4 +442,5 @@ function boot() {
   registerServiceWorker();
 }
 
+updateLayout();
 boot();
