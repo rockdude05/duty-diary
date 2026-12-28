@@ -1,5 +1,5 @@
 import { h, fill, button, dutyMark, formatDate, sheetFrame } from './dom.js';
-import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, makeDuty } from '../domain/model.js';
+import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, isAutoMark, oldMarkDuties, makeDuty } from '../domain/model.js';
 import { hasRecords } from '../domain/records.js';
 
 const COLOR_NAMES = ['모래', '청록', '보라', '회색', '산호', '파랑', '초록', '분홍', '흰색'];
@@ -12,8 +12,9 @@ const OFFLINE = {
 };
 export const offlineNote = (kind) => h('p', { class: 'small', 'data-testid': 'offline', 'data-kind': kind }, OFFLINE[kind]);
 
-export function renderSettings(root, { state, version, offline, standalone, onDuty, onMove, onService, onExport, onImport }) {
+export function renderSettings(root, { state, version, offline, standalone, onDuty, onMove, onRenewMarks, onService, onExport, onImport }) {
   const { start, end } = state.service;
+  const old = oldMarkDuties(state);
   fill(root,
     h('h1', { class: 'view-title' }, '설정'),
     h('section', null,
@@ -23,6 +24,9 @@ export function renderSettings(root, { state, version, offline, standalone, onDu
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${d.name} 위로`, disabled: i === 0, onClick: () => onMove(d.id, -1) }, '↑'),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${d.name} 아래로`, disabled: i === state.duties.length - 1, onClick: () => onMove(d.id, 1) }, '↓'),
         button('고치기', () => onDuty(d), { small: true, 'aria-label': `${d.name} 고치기` })))) : h('p', { class: 'empty' }, '아직 없습니다. 부르는 이름 그대로 추가하세요.'),
+      old.length ? h('div', { class: 'renew', 'data-testid': 'renew' },
+        h('p', { class: 'small' }, `달력 표시를 단어 첫 글자로 바꿀 수 있습니다: ${old.map((d) => `${d.name}(${d.mark} → ${defaultMark(d.name)})`).join(', ')}`),
+        button('첫 글자로 바꾸기', onRenewMarks, { small: true, 'data-testid': 'renew-marks' })) : null,
       button('근무 추가', () => onDuty(null), { 'data-testid': 'new-duty-form' })),
     h('section', null,
       h('h2', { class: 'section-title' }, '복무 기간'),
@@ -57,13 +61,18 @@ export function renderDutyForm(root, { state, duty, onSave, onDelete, onClose })
   const name = h('input', { type: 'text', id: 'duty-name', maxlength: NAME_MAX * 2, autocomplete: 'off', value: base.name });
   const mark = h('input', { type: 'text', id: 'duty-mark', maxlength: MARK_MAX * 2, autocomplete: 'off', value: base.mark });
   // 짧은 표시를 직접 고치기 전까지는 이름을 따라간다
-  let follow = !duty || base.mark === defaultMark(base.name);
+  let follow = !duty || isAutoMark(base);
   const hidden = h('input', { type: 'checkbox', checked: base.hidden });
   const error = h('p', { class: 'form-error', role: 'alert' });
   let color = base.color;
   const sample = h('span', { class: 'sample' });
+  const twinNote = h('p', { class: 'small muted', role: 'status', 'data-testid': 'mark-twin' });
   const value = () => ({ ...base, name: cleanName(name.value), mark: cleanName(mark.value), color, hidden: hidden.checked });
-  const draw = () => fill(sample, '달력 표시', dutyMark({ ...value(), mark: mark.value || '?' }));
+  const draw = () => {
+    fill(sample, '달력 표시', dutyMark({ ...value(), mark: mark.value || '?' }));
+    const twin = state.duties.find((d) => d.id !== base.id && d.mark === cleanName(mark.value));
+    fill(twinNote, twin ? `'${twin.name}' 근무도 '${twin.mark}'로 표시됩니다. 헷갈리면 다른 글자로 바꿔 주세요.` : null);
+  };
   name.addEventListener('input', () => { fill(error); if (follow) mark.value = defaultMark(name.value); draw(); });
   mark.addEventListener('input', () => { follow = false; draw(); });
   draw();
@@ -71,7 +80,7 @@ export function renderDutyForm(root, { state, duty, onSave, onDelete, onClose })
   const locked = duty && hasRecords(state, duty.id);
   sheetFrame(root, duty ? '근무 고치기' : '근무 추가', onClose,
     h('div', { class: 'field' }, h('label', { for: 'duty-name' }, '근무 이름'), name),
-    h('div', { class: 'field' }, h('label', { for: 'duty-mark' }, `짧은 표시 (1~${MARK_MAX}자)`), mark, sample),
+    h('div', { class: 'field' }, h('label', { for: 'duty-mark' }, `짧은 표시 (1~${MARK_MAX}자)`), mark, sample, twinNote),
     h('fieldset', { class: 'colors' }, h('legend', null, '색'),
       Array.from({ length: COLOR_COUNT }, (_, i) => h('label', { class: `color c${i}` },
         h('input', { type: 'radio', name: 'color', 'aria-label': COLOR_NAMES[i], checked: i === color, onChange: () => { color = i; draw(); } }), h('span', null)))),

@@ -25,8 +25,32 @@ export function cleanName(value) {
   return String(value).normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
+const oldMark = (name) => [...cleanName(name).replace(/ /g, '')].slice(0, 2).join('');
+
+/**
+ * 달력 칸에 넣는 짧은 표시. 띄어 쓴 단어의 첫 글자를 딴다: 기지버스 B → 기B, 정문 경계 야간 → 정경야.
+ * 네 단어부터는 앞 두 단어와 마지막 단어만 쓴다(마지막이 보통 A·B, 주간·야간처럼 구분하는 말이다).
+ * 끝의 두세 자리 숫자는 자르지 않는다: 당직 10 → 당10. 한 단어는 앞 두 글자.
+ */
 export function defaultMark(name) {
-  return [...cleanName(name).replace(/ /g, '')].slice(0, 2).join('');
+  const words = cleanName(name).split(' ');
+  if (words.length === 1) return oldMark(name);
+  const first = (word) => [...word][0];
+  const last = words.at(-1);
+  if (/^\d{3}$/.test(last)) return last;
+  if (/^\d{2}$/.test(last)) return first(words[0]) + last;
+  return (words.length > MARK_MAX ? [words[0], words[1], last] : words).map(first).join('');
+}
+
+/** 직접 고친 적이 없어 보이는 표시: 지금 규칙이나 1.1까지의 규칙(공백을 뺀 앞 두 글자)이 만든 값 */
+export const isAutoMark = ({ name, mark }) => mark === defaultMark(name) || mark === oldMark(name);
+
+/** 1.1까지의 규칙으로 만든 표시가 남은 근무. 일부러 적은 값일 수도 있어 저절로 바꾸지 않고 사용자가 누를 때만 바꾼다. */
+export const oldMarkDuties = (state) => state.duties.filter((d) => isAutoMark(d) && d.mark !== defaultMark(d.name));
+
+export function renewMarks(state) {
+  const old = new Set(oldMarkDuties(state));
+  return { ...state, duties: state.duties.map((d) => (old.has(d) ? { ...d, mark: defaultMark(d.name) } : d)) };
 }
 
 /** 가장 적게 쓴 색 가운데 첫 번째 */

@@ -1,6 +1,6 @@
 // 컨트롤러. 모든 변경은 commit()을 지난다: 최신 기록을 다시 읽고, 그 위에 적용하고, 저장에 성공한 뒤에만 화면을 바꾼다.
 import { seoulToday, compareDates } from './domain/dates.js';
-import { createEmptyState, validateDuty, validateService, STORAGE_KEY } from './domain/model.js';
+import { createEmptyState, validateDuty, validateService, renewMarks, STORAGE_KEY } from './domain/model.js';
 import { dayOf, setDay, fillDays, pendingEntries, resolvePlanned, resolveAll, nextPlanned, upsertDuty, moveDuty, removeDuty, computeTotals } from './domain/records.js';
 import { loadState, saveState, serializeBackup, parseBackup } from './storage.js';
 import { APP_VERSION } from './version.js';
@@ -325,7 +325,8 @@ function render() {
   } else if (view === 'stats') {
     renderStats(main, { totals, onConfirm: openConfirm, onService: editService, hasService: Boolean(state.service.start && end) });
   } else {
-    renderSettings(main, { state, version: APP_VERSION, offline, standalone, onDuty: editDuty, onMove: moveInList, onService: editService, onExport: backup, onImport: (f) => importFile(f) });
+    renderSettings(main, { state, version: APP_VERSION, offline, standalone, onDuty: editDuty, onMove: moveInList,
+      onRenewMarks: () => { const error = commit(renewMarks, '달력 표시를 바꿨습니다.'); if (error) toast(error, true); }, onService: editService, onExport: backup, onImport: (f) => importFile(f) });
   }
 }
 

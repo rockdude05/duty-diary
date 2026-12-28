@@ -48,7 +48,8 @@ export function sheetFrame(root, title, onClose, ...body) {
 
 /** 근무의 짧은 표시. planned면 점선. */
 export function dutyMark(duty, { planned = false, count = 1 } = {}) {
-  return h('span', { class: `mark c${duty.color}${planned ? ' mark--planned' : ''}` },
+  const tight = count > 1 && [...duty.mark].length > 2;
+  return h('span', { class: `mark c${duty.color}${planned ? ' mark--planned' : ''}${tight ? ' mark--tight' : ''}` },
     h('span', { class: 'mark__text' }, duty.mark), count > 1 ? h('span', { class: 'mark__count' }, String(count)) : null);
 }
 

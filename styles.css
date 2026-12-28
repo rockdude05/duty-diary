@@ -97,7 +97,8 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ---------- 근무 표시: 선 근무 = 채움, 예정 = 점선 ---------- */
 .mark { display: inline-flex; align-items: center; justify-content: center; gap: 2px; flex: none; min-width: 34px; height: 20px; padding: 0 4px; border-radius: 4px; font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: -0.04em; white-space: nowrap; overflow: hidden; color: var(--on-metal); background: linear-gradient(rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.12)), var(--c); box-shadow: inset 0 1px rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.6); }
-.mark__text { min-width: 0; overflow: hidden; }
+/* 좁힌 자간만큼 끝 글자의 획이 상자 밖으로 나가 잘리므로 오른쪽을 비운다 */
+.mark__text { min-width: 0; overflow: hidden; padding-right: 0.08em; }
 .mark--planned { color: var(--c); background: none; border: 1.5px dashed var(--c); box-shadow: none; }
 .mark__count { flex: none; font-size: 10px; font-weight: 800; padding: 1px 3px; border-radius: 2px; background: var(--on-metal); color: var(--c); }
 .mark--planned .mark__count { background: var(--c); color: var(--on-metal); }
@@ -172,6 +173,9 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .day__note { position: absolute; left: 6px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: #D8B67A; }
 .day__marks { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; margin-top: 5px; padding: 0 3px; }
 .day__marks .mark { min-width: 0; width: 100%; height: 18px; padding: 0 1px; font-size: 11px; }
+/* 세 글자와 횟수가 360px 화면의 한 칸에 함께 들어가게 */
+.day__marks .mark--tight { gap: 0; padding: 0; font-size: 9px; letter-spacing: -0.06em; }
+.day__marks .mark--tight .mark__count { padding: 1px; font-size: 8px; }
 .day__more { font-size: 11px; font-weight: 700; line-height: 13px; color: var(--slate); }
 .legend { display: flex; gap: 14px; margin: 10px 2px 0; font-size: 13px; color: var(--slate); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -224,6 +228,7 @@ details[open] > summary.stat__head::after { transform: rotate(-90deg); }
 .manage__name { flex: 1; min-width: 0; margin-left: 6px; font-weight: 600; }
 .manage .icon-btn { min-width: 40px; font-size: 18px; }
 .manage .is-hidden .mark { opacity: 0.5; }
+.renew { margin: 12px 0; }
 .transfer { padding: 0 14px; background: var(--raised); border-radius: 5px; box-shadow: var(--glint); font-size: 15px; }
 .transfer summary { min-height: 48px; padding: 12px 0; font-weight: 700; cursor: pointer; }
 
