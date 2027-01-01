@@ -94,9 +94,18 @@ export function validateDuty(state, duty) {
 
 export const makeCar = (name) => ({ id: newId(), name: cleanName(name), hidden: false });
 
-/** 띄어쓰기만 다른 번호는 같은 차다: 12가 3456 = 12가3456 */
-const carKey = (name) => cleanName(name).replace(/ /g, '');
-export const findCar = (state, name) => state.cars.find((c) => carKey(c.name) === carKey(name));
+// 1.5.0은 자모 사이 공백을 없앤 뒤 한글을 다시 합치지 않아 두 표기가 따로 저장될 수 있다.
+const legacyCarKey = (name) => cleanName(name).replace(/ /g, '');
+const carKey = (name) => legacyCarKey(name).normalize('NFC');
+
+export function findCar(state, name) {
+  const original = legacyCarKey(name);
+  const exact = state.cars.find((c) => legacyCarKey(c.name) === original);
+  if (exact) return exact;
+  const key = carKey(name);
+  const matches = state.cars.filter((c) => carKey(c.name) === key);
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 /** @returns {string|null} 저장할 수 없는 이유 */
 export function validateCar(state, car) {
@@ -104,7 +113,11 @@ export function validateCar(state, car) {
   if (typeof car.name !== 'string' || !cleanName(car.name)) return '차 번호를 적어 주세요.';
   if (length(car.name) > NAME_MAX) return `차 번호는 ${NAME_MAX}자까지 적을 수 있습니다.`;
   if (typeof car.hidden !== 'boolean') return '차의 숨김 상태가 올바르지 않습니다.';
-  const twin = state.cars.find((c) => c.id !== car.id && carKey(c.name) === carKey(car.name));
+  // 기존 기록·백업과 숨김 변경은 종전 규칙으로 읽고, 추가·번호 변경에는 새 규칙을 쓴다.
+  const current = state.cars.find((c) => c.id === car.id);
+  const keyOf = current && legacyCarKey(current.name) === legacyCarKey(car.name) ? legacyCarKey : carKey;
+  const key = keyOf(car.name);
+  const twin = state.cars.find((c) => c.id !== car.id && keyOf(c.name) === key);
   if (twin) return `'${twin.name}' 차가 이미 있습니다${twin.hidden ? '. 설정에서 다시 보이게 할 수 있습니다' : ''}.`;
   return null;
 }

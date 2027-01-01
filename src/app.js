@@ -156,11 +156,17 @@ function editDay(date) {
   openSheet((root) => renderDayEditor(root, { state, date, today, onClose: dismiss,
     onSave: (day, added, addedCars) => commitAndClose((s) => {
       mustMatch(before, dayOf(s, date), '이 날의 기록이');
-      // 화면에서 본 번호의 차가 그사이 다른 번호가 됐으면 엉뚱한 차에 적힌다
-      const chosen = new Set(day.duties.flatMap((e) => (e.cars ?? []).map((c) => c.carId)));
+      // 뺀 차의 거리가 다른 차로 옮겨 갈 수 있어 편집 전후의 차를 모두 확인한다.
+      const chosen = new Set([...before.duties, ...day.duties].flatMap((e) => (e.cars ?? []).map((c) => c.carId)));
       const names = (list) => list.filter((c) => chosen.has(c.id)).map((c) => [c.id, c.name]);
       mustMatch(names(cars), names(s.cars), '고른 차가');
-      return setDay({ ...s, duties: [...s.duties, ...added], cars: [...s.cars, ...addedCars] }, date, day, today);
+      const next = { ...s, duties: [...s.duties, ...added], cars: [...s.cars] };
+      for (const car of addedCars) {
+        const error = validateCar(next, car);
+        if (error) throw new Error(`다른 창에서 차 목록이 바뀌어 저장하지 않았습니다. ${error}`);
+        next.cars.push(car);
+      }
+      return setDay(next, date, day, today);
     }, '저장했습니다.') }));
 }
 
