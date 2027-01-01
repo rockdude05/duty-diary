@@ -1,6 +1,6 @@
 import { h, fill, button, dutyMark, formatDate, formatMonth, formatKm, weekdayName, SECURITY_NOTE } from './dom.js';
 import { monthGrid, weekday, shiftMonth, compareDates, serviceProgress } from '../domain/dates.js';
-import { dayOf } from '../domain/records.js';
+import { dayOf, entryKm } from '../domain/records.js';
 import { yearSection } from './year.js';
 
 const MARKS_MAX = 2;
@@ -8,12 +8,16 @@ const MARKS_MAX = 2;
 /** 하루 기록을 화면에 그릴 조각으로: 선 근무와 예정은 따로 */
 function pieces(state, date) {
   const byId = new Map(state.duties.map((d) => [d.id, d]));
+  const carName = new Map(state.cars.map((c) => [c.id, c.name]));
   return dayOf(state, date).duties.flatMap((e) => [
-    e.done ? { duty: byId.get(e.dutyId), count: e.done, planned: false, km: e.km } : null,
+    e.done ? { duty: byId.get(e.dutyId), count: e.done, planned: false, km: entryKm(e), cars: (e.cars ?? []).map((c) => ({ name: carName.get(c.carId), km: c.km })) } : null,
     e.planned ? { duty: byId.get(e.dutyId), count: e.planned, planned: true } : null]).filter(Boolean);
 }
 
-export const pieceText = (p, date, today) => `${p.duty.name} ${p.planned ? (date > today ? '예정 ' : '예정(확인 전) ') : ''}${p.count}회${p.km === undefined ? '' : ` · ${formatKm(p.km)}`}`;
+/** 쓴 차. 두 대부터는 차마다 거리를 붙인다. 한 대면 근무의 거리와 같다. */
+const carsText = (cars) => cars.map((c) => `${c.name}${cars.length > 1 && c.km !== undefined ? `(${formatKm(c.km)})` : ''}`).join(', ');
+
+export const pieceText = (p, date, today) => `${p.duty.name} ${p.planned ? (date > today ? '예정 ' : '예정(확인 전) ') : ''}${p.count}회${p.km === undefined ? '' : ` · ${formatKm(p.km)}`}${p.cars?.length ? ` · ${carsText(p.cars)}` : ''}`;
 
 function dayButton({ date, inMonth }, { state, today, selected, picked, roomy, onDate }) {
   const list = pieces(state, date);

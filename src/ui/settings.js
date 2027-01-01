@@ -1,6 +1,6 @@
 import { h, fill, button, dutyMark, formatDate, formatKm, sheetFrame } from './dom.js';
-import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, oldMarkDuties, makeDuty } from '../domain/model.js';
-import { hasRecords } from '../domain/records.js';
+import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, oldMarkDuties, makeDuty, makeCar } from '../domain/model.js';
+import { hasRecords, hasCarRecords } from '../domain/records.js';
 
 const COLOR_NAMES = ['모래', '청록', '보라', '회색', '산호', '파랑', '초록', '분홍', '흰색'];
 
@@ -12,7 +12,7 @@ const OFFLINE = {
 };
 export const offlineNote = (kind) => h('p', { class: 'small', 'data-testid': 'offline', 'data-kind': kind }, OFFLINE[kind]);
 
-export function renderSettings(root, { state, version, offline, standalone, ipad, onDuty, onMove, onRenewMarks, onService, onExport, onImport }) {
+export function renderSettings(root, { state, version, offline, standalone, ipad, onDuty, onCar, onMove, onRenewMarks, onService, onExport, onImport }) {
   const { start, end } = state.service;
   const old = oldMarkDuties(state);
   fill(root,
@@ -28,6 +28,12 @@ export function renderSettings(root, { state, version, offline, standalone, ipad
         h('p', { class: 'small' }, `달력 표시를 단어 첫 글자로 바꿀 수 있습니다: ${old.map((d) => `${d.name}(${d.mark} → ${defaultMark(d.name)})`).join(', ')}`),
         button('첫 글자로 바꾸기', onRenewMarks, { small: true, 'data-testid': 'renew-marks' })) : null,
       button('근무 추가', () => onDuty(null), { 'data-testid': 'new-duty-form' })),
+    h('section', null,
+      h('h2', { class: 'section-title' }, '차'),
+      state.cars.length ? h('ul', { class: 'manage' }, state.cars.map((c) => h('li', { 'data-car-manage': c.name },
+        h('span', { class: 'manage__name' }, c.name, c.hidden ? h('small', null, '숨김') : null),
+        button('고치기', () => onCar(c), { small: true, 'aria-label': `${c.name} 고치기` })))) : h('p', { class: 'small' }, '선 근무를 적을 때 차 번호를 적으면 여기에 모입니다.'),
+      button('차 추가', () => onCar(null), { 'data-testid': 'new-car-form' })),
     h('section', null,
       h('h2', { class: 'section-title' }, '복무 기간'),
       h('p', null, start || end ? `입대 ${start ? formatDate(start, { year: true }) : '안 적음'} · 전역 ${end ? formatDate(end, { year: true }) : '안 적음'}` : '입대일과 전역일을 넣으면 달력의 다이얼 눈금이 복무가 지난 만큼 켜지고, 전역한 뒤 복무 결산을 볼 수 있습니다.'),
@@ -93,6 +99,24 @@ export function renderDutyForm(root, { state, duty, onSave, onDelete, onClose })
   return { isDirty: () => JSON.stringify(value()) !== before };
 }
 
+export function renderCarForm(root, { state, car, onSave, onDelete, onClose }) {
+  const base = car ?? makeCar('');
+  const name = h('input', { type: 'text', id: 'car-name', maxlength: NAME_MAX * 2, autocomplete: 'off', value: base.name, onInput: () => fill(error) });
+  const hidden = h('input', { type: 'checkbox', checked: base.hidden });
+  const error = h('p', { class: 'form-error', role: 'alert' });
+  const value = () => ({ ...base, name: cleanName(name.value), hidden: hidden.checked });
+  const before = JSON.stringify(value());
+  sheetFrame(root, car ? '차 고치기' : '차 추가', onClose,
+    h('div', { class: 'field' }, h('label', { for: 'car-name' }, '차 번호'), name, car ? h('p', { class: 'small muted' }, '번호를 고치면 지난 기록에도 새 번호로 나옵니다. 다른 차라면 새로 추가하세요.') : null),
+    car ? h('label', { class: 'check' }, hidden, h('span', null, '새로 적을 때 숨기기', h('small', null, '지난 기록과 거리는 그대로 남습니다.'))) : null,
+    error,
+    h('div', { class: 'sheet__actions' }, button('저장', () => fill(error, onSave(value()) ?? null), { kind: 'primary', 'data-testid': 'save-car' }), button('닫기', onClose)),
+    car ? h('div', { class: 'sheet__extra' }, hasCarRecords(state, car.id)
+      ? h('p', { class: 'small muted' }, '기록이 있는 차는 지울 수 없습니다. 쓰지 않으려면 숨기세요.')
+      : button('이 차 지우기', () => fill(error, onDelete() ?? null), { kind: 'danger' })) : null);
+  return { isDirty: () => JSON.stringify(value()) !== before };
+}
+
 export function renderServiceForm(root, { service, onSave, onClose }) {
   const start = h('input', { type: 'date', id: 'svc-start', value: service.start ?? '' });
   const end = h('input', { type: 'date', id: 'svc-end', value: service.end ?? '' });
@@ -115,8 +139,9 @@ export function renderRestoreConfirm(root, { current, incoming, exportedAt, onBa
     h('p', null, '지금 기록을 지우고 백업 파일의 내용으로 바꿉니다. 두 기록은 합쳐지지 않습니다.'),
     exportedAt ? h('p', { class: 'small muted' }, `백업한 때: ${new Date(exportedAt).toLocaleString('ko-KR')}`) : null,
     h('table', { class: 'compare' }, h('thead', null, h('tr', null, h('td', null), h('th', { scope: 'col' }, '지금'), h('th', { scope: 'col' }, '백업'))),
-      h('tbody', null, line('선 근무', (s) => `${s.done}회`), line('예정', (s) => `${s.planned}회`), line('총 계기', (s) => (s.km === null ? '—' : formatKm(s.km))), line('일기', (s) => `${s.notes}일`), line('근무 종류', (s) => `${s.duties}개`))),
+      h('tbody', null, line('선 근무', (s) => `${s.done}회`), line('예정', (s) => `${s.planned}회`), line('총 계기', (s) => (s.km === null ? '—' : formatKm(s.km))), line('일기', (s) => `${s.notes}일`), line('근무 종류', (s) => `${s.duties}개`), line('차', (s) => `${s.cars}대`))),
     current && current.km !== null && incoming.km === null ? h('p', { class: 'notice' }, '이 백업에는 계기가 없습니다. 복원하면 지금 적은 계기가 사라집니다.') : null,
+    (current?.cars && !incoming.cars) || (current?.driven && !incoming.driven) ? h('p', { class: 'notice' }, '이 백업에는 근무에 쓴 차가 없습니다. 복원하면 지금 적은 차가 사라집니다.') : null,
     h('div', { class: 'btn-row' }, button(current ? '지금 기록 먼저 백업' : '지금 기록 원문 받기', onBackup)),
     error,
     h('div', { class: 'sheet__actions' }, button('백업으로 바꾸기', () => fill(error, onRestore() ?? null), { kind: 'danger', 'data-testid': 'restore' }), button('닫기', onClose)));

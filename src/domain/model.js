@@ -1,9 +1,9 @@
-// 기록 형식과 검증. 근무 종류는 사용자가 만들며 앱이 정해 둔 목록은 없다.
+// 기록 형식과 검증. 근무 종류와 차는 사용자가 적으며 앱이 정해 둔 목록은 없다.
 import { isDateOnly } from './dates.js';
 
 export const STORAGE_KEY = 'duty-diary:v1';
-/** 2판: 선 근무에 계기(km)를 적는다. 1판 앱은 모르는 값을 지우므로 판을 올려 읽지 못하게 한다. */
-export const STATE_VERSION = 2;
+/** 2판: 선 근무에 계기(km)를 적는다. 3판: 쓴 차를 적는다. 예전 앱은 모르는 값을 지우므로 판을 올려 읽지 못하게 한다. */
+export const STATE_VERSION = 3;
 /** styles.css의 .c0 ~ .c8 */
 export const COLOR_COUNT = 9;
 export const NAME_MAX = 20;
@@ -11,7 +11,7 @@ export const MARK_MAX = 3;
 export const KM_MAX = 99999;
 
 export function createEmptyState() {
-  return { version: STATE_VERSION, service: { start: null, end: null }, duties: [], days: {} };
+  return { version: STATE_VERSION, service: { start: null, end: null }, duties: [], cars: [], days: {} };
 }
 
 /** http로 연 화면처럼 randomUUID가 없는 곳에서도 만든다. */
@@ -20,9 +20,9 @@ export function newId() {
   return [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** 1판 기록을 2판으로. 늘어난 값(km)은 선택이라 판 번호만 바뀐다. */
+/** 1·2판 기록을 3판으로. 늘어난 값(km, 차)은 선택이라 날짜별 기록은 그대로 둔다. */
 export function upgradeState(state) {
-  return state?.version === 1 ? { ...state, version: STATE_VERSION } : state;
+  return state?.version === 1 || state?.version === 2 ? { ...state, version: STATE_VERSION, cars: [] } : state;
 }
 
 const isKm = (n) => typeof n === 'number' && n >= 0 && n <= KM_MAX && Math.round(n * 10) / 10 === n;
@@ -92,6 +92,23 @@ export function validateDuty(state, duty) {
   return null;
 }
 
+export const makeCar = (name) => ({ id: newId(), name: cleanName(name), hidden: false });
+
+/** 띄어쓰기만 다른 번호는 같은 차다: 12가 3456 = 12가3456 */
+const carKey = (name) => cleanName(name).replace(/ /g, '');
+export const findCar = (state, name) => state.cars.find((c) => carKey(c.name) === carKey(name));
+
+/** @returns {string|null} 저장할 수 없는 이유 */
+export function validateCar(state, car) {
+  if (typeof car?.id !== 'string' || !car.id) return '차의 고유 번호가 없습니다.';
+  if (typeof car.name !== 'string' || !cleanName(car.name)) return '차 번호를 적어 주세요.';
+  if (length(car.name) > NAME_MAX) return `차 번호는 ${NAME_MAX}자까지 적을 수 있습니다.`;
+  if (typeof car.hidden !== 'boolean') return '차의 숨김 상태가 올바르지 않습니다.';
+  const twin = state.cars.find((c) => c.id !== car.id && carKey(c.name) === carKey(car.name));
+  if (twin) return `'${twin.name}' 차가 이미 있습니다${twin.hidden ? '. 설정에서 다시 보이게 할 수 있습니다' : ''}.`;
+  return null;
+}
+
 export function validateService(service) {
   const ok = (d) => d === null || isDateOnly(d);
   if (!isObject(service) || !ok(service.start) || !ok(service.end)) return '입대일이나 전역일이 올바른 날짜가 아닙니다.';
@@ -102,9 +119,21 @@ export function validateService(service) {
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 
+function entryCarsError(e, carIds) {
+  if (!Array.isArray(e.cars) || !e.cars.length || !e.done || 'km' in e) return '근무에 적은 차의 형식이 올바르지 않습니다.';
+  const seen = new Set();
+  for (const c of e.cars) {
+    if (!isObject(c) || !carIds.has(c.carId)) return '근무에 목록에 없는 차가 있습니다.';
+    if (seen.has(c.carId)) return '근무에 같은 차가 두 번 들어 있습니다.';
+    if ('km' in c && !isKm(c.km)) return '근무에 적은 차의 계기가 올바르지 않습니다.';
+    seen.add(c.carId);
+  }
+  return null;
+}
+
 /** @returns {string|null} 첫 번째 문제. 저장과 읽기가 같은 검사를 쓴다. */
 export function validateState(s) {
-  if (!isObject(s) || s.version !== STATE_VERSION || !Array.isArray(s.duties) || !isObject(s.days)) return '근무 일기의 기록 형식이 아닙니다.';
+  if (!isObject(s) || s.version !== STATE_VERSION || !Array.isArray(s.duties) || !Array.isArray(s.cars) || !isObject(s.days)) return '근무 일기의 기록 형식이 아닙니다.';
   const service = validateService(s.service);
   if (service) return service;
   if (!s.duties.every((d) => isObject(d) && typeof d.name === 'string')) return '근무 목록의 형식이 올바르지 않습니다.';
@@ -114,6 +143,14 @@ export function validateState(s) {
     if (error) return error;
     if (ids.has(d.id)) return '같은 번호의 근무가 둘 있습니다.';
     ids.add(d.id);
+  }
+  if (!s.cars.every((c) => isObject(c) && typeof c.name === 'string')) return '차 목록의 형식이 올바르지 않습니다.';
+  const carIds = new Set();
+  for (const c of s.cars) {
+    const error = validateCar(s, c);
+    if (error) return error;
+    if (carIds.has(c.id)) return '고유 번호가 같은 차가 둘 있습니다.';
+    carIds.add(c.id);
   }
   for (const [date, day] of Object.entries(s.days)) {
     if (!isDateOnly(date)) return `없는 날짜의 기록이 있습니다: ${date}`;
@@ -125,6 +162,10 @@ export function validateState(s) {
       if (seen.has(e.dutyId)) return `${date}에 같은 근무가 두 번 들어 있습니다.`;
       if (!isCount(e.done) || !isCount(e.planned) || e.done + e.planned < 1) return `${date} 근무 횟수가 올바르지 않습니다.`;
       if ('km' in e && (!e.done || !isKm(e.km))) return `${date} 근무의 계기가 올바르지 않습니다.`;
+      if ('cars' in e) {
+        const error = entryCarsError(e, carIds);
+        if (error) return `${date} ${error}`;
+      }
       seen.add(e.dutyId);
     }
   }

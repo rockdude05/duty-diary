@@ -1,7 +1,7 @@
 import { h, fill, button, dutyMark, formatDate, formatMonth, formatKm } from './dom.js';
 
 export function renderStats(root, { totals, roomy, onConfirm, onService, hasService }) {
-  const { rows, total, km, workdays, upcoming, unconfirmed, outside, settled, period } = totals;
+  const { rows, cars, noCarKm, total, km, workdays, upcoming, unconfirmed, outside, settled, period } = totals;
   fill(root,
     h('h1', { class: 'view-title' }, settled ? '복무 결산' : '내 근무'),
     settled ? h('p', { class: 'muted' }, `${formatDate(period.start, { year: true })}부터 ${formatDate(period.end, { year: true })}까지`) : null,
@@ -16,10 +16,19 @@ export function renderStats(root, { totals, roomy, onConfirm, onService, hasServ
     h('div', { class: 'stats-main' }, h('section', null,
       h('h2', { class: 'section-title' }, '근무별 횟수'),
       rows.length ? h('ul', { class: 'stat-list' }, rows.map((r, i) => statRow(r, roomy && i === 0))) : h('p', { class: 'empty' }, '아직 적은 근무가 없습니다. 달력에서 날짜를 눌러 적어 보세요.')),
+    cars.length ? h('section', null,
+      h('h2', { class: 'section-title' }, '차별 기록'),
+      h('ul', { class: 'stat-list' }, cars.map(carRow)),
+      noCarKm === null ? null : h('p', { class: 'small muted', 'data-testid': 'no-car-km' }, `차를 안 적은 근무에서 달린 거리는 ${formatKm(noCarKm)}입니다.`)) : null,
     hasService ? null : h('section', null,
       h('p', { class: 'small muted' }, '입대일과 전역일을 넣으면 전역한 뒤 이 화면이 복무 결산으로 바뀝니다.'),
       button('입대일·전역일 넣기', onService, { small: true }))));
 }
+
+/** 근무 횟수는 어느 차로 몇 회인지 알 수 없어 탄 날 수만 적는다 */
+const carRow = ({ car, days, km }) => h('li', { class: 'stat', 'data-car-stat': car.name }, h('div', { class: 'stat__head' },
+  h('span', { class: 'stat__name' }, car.name, car.hidden ? h('small', null, '숨김') : null),
+  h('strong', { class: 'stat__count' }, `${days}일`, km === null ? null : h('small', null, formatKm(km)))));
 
 /** open: 자리가 남는 넓은 배치에서는 가장 많이 선 근무를 펼쳐 둔다 */
 function statRow({ duty, done, km, months, dates }, open) {

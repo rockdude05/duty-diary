@@ -1,7 +1,7 @@
 // 컨트롤러. 모든 변경은 commit()을 지난다: 최신 기록을 다시 읽고, 그 위에 적용하고, 저장에 성공한 뒤에만 화면을 바꾼다.
 import { seoulToday, compareDates } from './domain/dates.js';
-import { createEmptyState, validateDuty, validateService, renewMarks, STORAGE_KEY } from './domain/model.js';
-import { dayOf, setDay, fillDays, pendingEntries, resolvePlanned, resolveAll, nextPlanned, upsertDuty, moveDuty, removeDuty, addKm, computeTotals } from './domain/records.js';
+import { createEmptyState, validateDuty, validateCar, validateService, renewMarks, STORAGE_KEY } from './domain/model.js';
+import { dayOf, setDay, fillDays, pendingEntries, resolvePlanned, resolveAll, nextPlanned, upsertDuty, moveDuty, removeDuty, upsertCar, removeCar, addKm, entryKm, computeTotals } from './domain/records.js';
 import { loadState, saveState, serializeBackup, parseBackup } from './storage.js';
 import { isIPad, isRoomy } from './device.js';
 import { APP_VERSION } from './version.js';
@@ -9,7 +9,7 @@ import { h, fill, button, dutyMark } from './ui/dom.js';
 import { renderCalendar, fitDays } from './ui/calendar.js';
 import { renderDayEditor, renderDutyPick, renderConfirm } from './ui/editor.js';
 import { renderStats } from './ui/stats.js';
-import { renderSettings, renderDutyForm, renderServiceForm, renderRestoreConfirm, filePick, offlineNote } from './ui/settings.js';
+import { renderSettings, renderDutyForm, renderCarForm, renderServiceForm, renderRestoreConfirm, filePick, offlineNote } from './ui/settings.js';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main');
@@ -152,10 +152,15 @@ if (window.visualViewport) {
 function editDay(date) {
   refreshToday();
   const before = dayOf(state, date);
+  const { cars } = state;
   openSheet((root) => renderDayEditor(root, { state, date, today, onClose: dismiss,
-    onSave: (day, added) => commitAndClose((s) => {
+    onSave: (day, added, addedCars) => commitAndClose((s) => {
       mustMatch(before, dayOf(s, date), '이 날의 기록이');
-      return setDay({ ...s, duties: [...s.duties, ...added] }, date, day, today);
+      // 화면에서 본 번호의 차가 그사이 다른 번호가 됐으면 엉뚱한 차에 적힌다
+      const chosen = new Set(day.duties.flatMap((e) => (e.cars ?? []).map((c) => c.carId)));
+      const names = (list) => list.filter((c) => chosen.has(c.id)).map((c) => [c.id, c.name]);
+      mustMatch(names(cars), names(s.cars), '고른 차가');
+      return setDay({ ...s, duties: [...s.duties, ...added], cars: [...s.cars, ...addedCars] }, date, day, today);
     }, '저장했습니다.') }));
 }
 
@@ -214,7 +219,18 @@ function editDuty(duty) {
       if (error) throw new Error(error);
       return upsertDuty(s, next);
     }, '저장했습니다.'),
-    onDelete: () => commitAndClose((s) => removeDuty(s, duty.id), `${duty.name} 근무를 지웠습니다.`) }));
+    onDelete: () => commitAndClose((s) => { mustMatch(duty, current(s), '이 근무가'); return removeDuty(s, duty.id); }, `${duty.name} 근무를 지웠습니다.`) }));
+}
+
+function editCar(car) {
+  openSheet((root) => renderCarForm(root, { state, car, onClose: dismiss,
+    onSave: (next) => commitAndClose((s) => {
+      if (car) mustMatch(car, s.cars.find((c) => c.id === car.id), '이 차가');
+      const error = validateCar(s, next);
+      if (error) throw new Error(error);
+      return upsertCar(s, next);
+    }, '저장했습니다.'),
+    onDelete: () => commitAndClose((s) => { mustMatch(car, s.cars.find((c) => c.id === car.id), '이 차가'); return removeCar(s, car.id); }, `${car.name} 차를 지웠습니다.`) }));
 }
 
 function moveInList(id, delta) {
@@ -240,7 +256,7 @@ const backup = () => download(`근무일기-백업-${today}.json`, serializeBack
 function summary(s) {
   const days = Object.values(s.days);
   const sum = (key) => days.reduce((n, d) => n + d.duties.reduce((m, e) => m + e[key], 0), 0);
-  return { done: sum('done'), planned: sum('planned'), km: days.flatMap((d) => d.duties).reduce((n, e) => addKm(n, e.km), null), notes: days.filter((d) => d.note).length, duties: s.duties.length };
+  return { done: sum('done'), planned: sum('planned'), km: days.flatMap((d) => d.duties).reduce((n, e) => addKm(n, entryKm(e)), null), notes: days.filter((d) => d.note).length, duties: s.duties.length, cars: s.cars.length, driven: days.some((d) => d.duties.some((e) => e.cars)) };
 }
 
 /** recovery: 읽지 못한 기록의 원문 */
@@ -331,7 +347,7 @@ function render() {
   } else if (view === 'stats') {
     renderStats(main, { totals, roomy, onConfirm: openConfirm, onService: editService, hasService: Boolean(state.service.start && end) });
   } else {
-    renderSettings(main, { state, version: APP_VERSION, offline, standalone, ipad, onDuty: editDuty, onMove: moveInList,
+    renderSettings(main, { state, version: APP_VERSION, offline, standalone, ipad, onDuty: editDuty, onCar: editCar, onMove: moveInList,
       onRenewMarks: () => { const error = commit(renewMarks, '달력 표시를 바꿨습니다.'); if (error) toast(error, true); }, onService: editService, onExport: backup, onImport: (f) => importFile(f) });
   }
 }

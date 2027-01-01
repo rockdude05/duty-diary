@@ -1,6 +1,7 @@
 // 날짜별 기록을 바꾸고 세는 순수 함수. 받은 상태는 바꾸지 않고 새 상태를 돌려준다.
 // done = 실제로 선 횟수, planned = 아직 확인하지 않은 예정. 총횟수는 done만 센다.
 // km = 그날 그 근무에서 달린 거리의 합(계기). 선 근무에만 있고, 안 적었으면 값이 없다(0km와 다르다).
+// cars = 그 근무에 쓴 차와 차마다 달린 거리. 차를 적으면 거리는 여기에만 있고 km는 없다. 거리는 entryKm으로 읽는다.
 
 const EMPTY = Object.freeze({ duties: [], note: '' });
 
@@ -8,9 +9,12 @@ export function dayOf(state, date) {
   return state.days[date] ?? EMPTY;
 }
 
+const kmOf = (km) => (typeof km === 'number' ? { km } : {});
+const distance = (km, cars) => (cars?.length ? { cars: cars.map((c) => ({ carId: c.carId, ...kmOf(c.km) })) } : kmOf(km));
+
 function withDay(state, date, day) {
   const duties = day.duties.filter((e) => e.done + e.planned > 0)
-    .map(({ dutyId, done, planned, km }) => ({ dutyId, done, planned, ...(done > 0 && typeof km === 'number' ? { km } : {}) }));
+    .map(({ dutyId, done, planned, km, cars }) => ({ dutyId, done, planned, ...(done > 0 ? distance(km, cars) : {}) }));
   const note = day.note.trim() ? day.note : '';
   const days = { ...state.days };
   if (duties.length || note) days[date] = { duties, note };
@@ -99,10 +103,29 @@ export function removeDuty(state, id) {
   return { ...state, duties: state.duties.filter((d) => d.id !== id) };
 }
 
+/* ---------- 차 목록 ---------- */
+
+export function upsertCar(state, car) {
+  const exists = state.cars.some((c) => c.id === car.id);
+  return { ...state, cars: exists ? state.cars.map((c) => (c.id === car.id ? car : c)) : [...state.cars, car] };
+}
+
+export function hasCarRecords(state, id) {
+  return Object.values(state.days).some((day) => day.duties.some((e) => e.cars?.some((c) => c.carId === id)));
+}
+
+export function removeCar(state, id) {
+  if (hasCarRecords(state, id)) throw new Error('기록이 있는 차는 지울 수 없습니다. 숨기기를 써 주세요.');
+  return { ...state, cars: state.cars.filter((c) => c.id !== id) };
+}
+
 /* ---------- 집계 ---------- */
 
 /** 계기 더하기. 아무것도 안 적었으면 null. 0.1km 단위 정수로 더해 소수 오차를 막는다. */
 export const addKm = (sum, km) => (km === undefined ? sum : (Math.round((sum ?? 0) * 10) + Math.round(km * 10)) / 10);
+
+/** 한 근무에서 달린 거리. 안 적었으면 undefined. */
+export const entryKm = (e) => (e.cars ? e.cars.reduce((sum, c) => addKm(sum, c.km), null) ?? undefined : e.km);
 
 /**
  * 화면에 나오는 모든 횟수와 계기 합계는 여기서만 센다.
@@ -112,10 +135,12 @@ export function computeTotals(state, today) {
   const { start, end } = state.service;
   const settled = Boolean(start && end && today > end);
   const rows = new Map(state.duties.map((duty) => [duty.id, { duty, done: 0, km: null, months: new Map(), dates: [] }]));
-  const out = { settled, period: settled ? { start, end } : null, total: 0, km: null, workdays: 0, upcoming: 0, unconfirmed: 0, outside: 0 };
+  const cars = new Map(state.cars.map((car) => [car.id, { car, days: 0, km: null }]));
+  const out = { settled, period: settled ? { start, end } : null, total: 0, km: null, noCarKm: null, workdays: 0, upcoming: 0, unconfirmed: 0, outside: 0 };
   for (const date of Object.keys(state.days).sort().reverse()) {
     const inside = !settled || (date >= start && date <= end);
     let worked = 0;
+    const driven = new Set();
     for (const e of state.days[date].duties) {
       if (!inside) { out.outside += e.done; continue; }
       if (date > today) out.upcoming += e.planned;
@@ -124,17 +149,24 @@ export function computeTotals(state, today) {
       worked += e.done;
       const row = rows.get(e.dutyId);
       row.done += e.done;
-      row.km = addKm(row.km, e.km);
-      out.km = addKm(out.km, e.km);
-      row.dates.push({ date, count: e.done, km: e.km });
+      const km = entryKm(e);
+      row.km = addKm(row.km, km);
+      out.km = addKm(out.km, km);
+      if (!e.cars) out.noCarKm = addKm(out.noCarKm, km);
+      for (const c of e.cars ?? []) {
+        driven.add(c.carId);
+        cars.get(c.carId).km = addKm(cars.get(c.carId).km, c.km);
+      }
+      row.dates.push({ date, count: e.done, km });
       const month = date.slice(0, 7);
       const m = row.months.get(month) ?? { month, count: 0, km: null };
-      row.months.set(month, { month, count: m.count + e.done, km: addKm(m.km, e.km) });
+      row.months.set(month, { month, count: m.count + e.done, km: addKm(m.km, km) });
     }
+    for (const id of driven) cars.get(id).days += 1;
     out.total += worked;
     if (worked) out.workdays += 1;
   }
-  return { ...out, rows: [...rows.values()]
+  return { ...out, cars: [...cars.values()].filter((r) => r.days > 0 || !r.car.hidden).sort((a, b) => b.days - a.days), rows: [...rows.values()]
     .filter((r) => r.done > 0 || !r.duty.hidden)
     .map((r) => ({ ...r, months: [...r.months.values()] }))
     .sort((a, b) => b.done - a.done) };
