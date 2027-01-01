@@ -154,11 +154,9 @@ function editDay(date) {
   const before = dayOf(state, date);
   const { cars } = state;
   openSheet((root) => renderDayEditor(root, { state, date, today, onClose: dismiss,
-    onSave: (day, added, addedCars) => commitAndClose((s) => {
+    onSave: (day, added, addedCars, selectedCarIds) => commitAndClose((s) => {
       mustMatch(before, dayOf(s, date), '이 날의 기록이');
-      // 뺀 차의 거리가 다른 차로 옮겨 갈 수 있어 편집 전후의 차를 모두 확인한다.
-      const chosen = new Set([...before.duties, ...day.duties].flatMap((e) => (e.cars ?? []).map((c) => c.carId)));
-      const names = (list) => list.filter((c) => chosen.has(c.id)).map((c) => [c.id, c.name]);
+      const names = (list) => list.filter((c) => selectedCarIds.has(c.id)).map((c) => [c.id, c.name]);
       mustMatch(names(cars), names(s.cars), '고른 차가');
       const next = { ...s, duties: [...s.duties, ...added], cars: [...s.cars] };
       for (const car of addedCars) {

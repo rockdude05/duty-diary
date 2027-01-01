@@ -33,6 +33,8 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
   const live = () => ({ ...state, duties: [...state.duties, ...added], cars: [...state.cars, ...addedCars] });
   /** 근무마다 고른 차의 고유 번호 */
   const picked = new Map(day.duties.map((e) => [e.dutyId, new Set(e.cars?.map((c) => c.carId))]));
+  // 뺀 차의 거리도 다른 차나 근무 합계에 남을 수 있어 충돌 검사에 쓸 번호는 계속 보관한다.
+  const selectedCarIds = new Set([...picked.values()].flatMap((ids) => [...ids]));
   const carsOf = (dutyId) => live().cars.filter((c) => picked.get(dutyId)?.has(c.id));
   /** 계기 칸에 적힌 글자 그대로. 횟수를 바꿔 다시 그려도 남는다. 열쇠: 차를 안 골랐으면 근무, 골랐으면 근무와 차 */
   const kmKey = (...ids) => JSON.stringify(ids.filter(Boolean));
@@ -82,6 +84,7 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
     } else {
       if (!set.size) moveKm(kmKey(dutyId), kmKey(dutyId, carId));
       set.add(carId);
+      selectedCarIds.add(carId);
     }
   };
   /** 번호 칸에 적은 차를 고른다. 있는 번호면 그 차를 쓴다. @returns {string|null} 넣을 수 없는 이유 */
@@ -187,7 +190,7 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
       root.querySelector(`[data-km="${CSS.escape(kmKey(wrong.dutyId, wrong.carId))}"]`).focus();
       return;
     }
-    fill(error, onSave({ duties, note: note.value }, used, usedCars) ?? null);
+    fill(error, onSave({ duties, note: note.value }, used, usedCars, selectedCarIds) ?? null);
   };
 
   draw();
