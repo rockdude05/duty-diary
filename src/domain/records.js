@@ -37,8 +37,9 @@ export function setDay(state, date, day, today) {
  * @param {{isNew?: boolean}} [opts] isNew: 아직 저장하지 않은 새 근무
  */
 export function fillDays(state, duty, picks, today, { isNew = false } = {}) {
-  const known = state.duties.some((d) => d.id === duty.id);
+  const known = state.duties.find((d) => d.id === duty.id);
   if (!known && !isNew) throw new Error(`다른 창에서 ${duty.name} 근무가 지워져 저장하지 않았습니다.`);
+  if (known && known.name !== duty.name) throw new Error(`다른 창에서 ${duty.name} 근무의 이름이 바뀌어 저장하지 않았습니다. 취소하고 근무를 다시 골라 주세요.`);
   let next = known ? state : { ...state, duties: [...state.duties, duty] };
   let added = 0;
   for (const [date, planned] of picks) {
@@ -130,6 +131,7 @@ export const entryKm = (e) => (e.cars ? e.cars.reduce((sum, c) => addKm(sum, c.k
 /**
  * 화면에 나오는 모든 횟수와 계기 합계는 여기서만 센다.
  * 입대일·전역일이 모두 있고 전역일이 지났으면 그 기간(양끝 포함)만 센다(결산).
+ * 확인 안 한 예정(unconfirmed)은 확인 화면의 목록과 같도록 기간 밖도 센다.
  */
 export function computeTotals(state, today) {
   const { start, end } = state.service;
@@ -142,9 +144,9 @@ export function computeTotals(state, today) {
     let worked = 0;
     const driven = new Set();
     for (const e of state.days[date].duties) {
+      if (date <= today) out.unconfirmed += e.planned;
       if (!inside) { out.outside += e.done; continue; }
       if (date > today) out.upcoming += e.planned;
-      else out.unconfirmed += e.planned;
       if (!e.done) continue;
       worked += e.done;
       const row = rows.get(e.dutyId);

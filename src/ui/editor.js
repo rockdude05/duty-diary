@@ -1,14 +1,17 @@
 // 하루 편집, 여러 날 채우기의 근무 고르기, 예정 확인
 import { h, fill, button, dutyMark, formatDate, formatKm, sheetFrame, SECURITY_NOTE } from './dom.js';
 import { dayOf, addKm } from '../domain/records.js';
-import { makeDuty, validateDuty, makeCar, findCar, validateCar, parseKm, NAME_MAX, KM_MAX } from '../domain/model.js';
+import { makeDuty, validateDuty, makeCar, findCar, validateCar, parseKm, KM_MAX } from '../domain/model.js';
 
 /** 새 근무 이름 칸. add()는 비어 있으면 null, 넣을 수 없으면 오류를 보여 주고 false. */
 function newDutyField(getState, onAdd, label) {
-  const input = h('input', { type: 'text', id: 'new-duty', maxlength: NAME_MAX * 2, autocomplete: 'off', placeholder: '예: 부르는 이름 그대로',
+  // 이름과 번호 칸에는 maxlength를 두지 않는다. 붙여넣은 글자의 끝이 말없이 잘린 채 통과하지 않도록 길이는 검증에서 거른다.
+  const input = h('input', { type: 'text', id: 'new-duty', autocomplete: 'off', placeholder: '예: 부르는 이름 그대로',
+    onInput: () => fill(error),
     onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } } });
   const error = h('p', { class: 'form-error', role: 'alert' });
   function add() {
+    fill(error);
     if (!input.value.trim()) return null;
     const duty = makeDuty(getState(), input.value);
     const problem = validateDuty(getState(), duty);
@@ -43,7 +46,11 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
   const textOf = (...key) => (kmText.get(kmKey(...key)) ?? '').trim();
   /** 적다 만 차 번호: 근무 → 글자. 있으면 번호 칸이 열려 있다. */
   const carText = new Map();
-  const draft = () => [...entries.values()].filter((e) => e.done + e.planned > 0).map(({ dutyId, done, planned }) => {
+  /** 이 날에 있는 근무인지. 0회로 뺀 근무도 entries에 남겨, 되돌리면 순서와 적어 둔 차·계기가 그대로 돌아온다. */
+  const has = (id) => { const e = entries.get(id); return Boolean(e && e.done + e.planned > 0); };
+  /** 저장할 때 넣을, 적다 만 차 번호. 선 근무가 아니면 칸이 보이지 않으므로 뺀다. */
+  const openCarText = () => [...carText].filter(([id, text]) => text.trim() && entries.get(id)?.done);
+  const draft = () => [...entries.values()].filter((e) => has(e.dutyId)).map(({ dutyId, done, planned }) => {
     const cars = done ? carsOf(dutyId) : [];
     return { dutyId, done, planned, ...(cars.length ? { cars: cars.map((c) => ({ carId: c.id, km: textOf(dutyId, c.id) })) } : { km: done ? textOf(dutyId) : '' }) };
   });
@@ -59,28 +66,26 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
     const e = entries.get(id) ?? { dutyId: id, done: 0, planned: 0 };
     e[key] = Math.max(0, e[key] + delta);
     entries.set(id, e);
-    if (e.done + e.planned === 0) entries.delete(id);
   };
-  /** 다시 그린 뒤 누르던 단추로 초점을 돌려준다. 단추가 없어졌으면 제목으로. */
-  const act = (key, fn) => { fn(); draw(); (root.querySelector(`[data-key="${CSS.escape(key)}"]`) ?? heading).focus({ preventScroll: true }); };
+  /** 다시 그린 뒤 누르던 단추로 초점을 돌려준다. 단추가 없어졌거나 누를 수 없으면 제목으로. */
+  const act = (key, fn) => { fn(); fill(error); draw(); (root.querySelector(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ?? heading).focus({ preventScroll: true }); };
 
   /** 적어 둔 거리를 옮긴다. 옮긴 자리는 비워 두 번 더해지지 않게 한다. */
   const moveKm = (from, to) => {
-    if (!kmText.get(from)?.trim()) return;
-    kmText.set(to, kmText.get(from));
+    const text = kmText.get(from);
+    if (text?.trim()) kmText.set(to, text);
     kmText.delete(from);
   };
-  /** 차를 고르거나 뺀다. 첫 차는 근무에 적어 둔 거리를 받고, 마지막 차를 빼면 근무로 돌려준다. 남은 차의 칸이 모두 비어 있으면 그중 첫 차로 옮긴다. */
+  /** 차를 고르거나 뺀다. 첫 차는 근무에 적어 둔 거리를 받고, 마지막 차를 빼면 근무로 돌려준다. 남은 차의 칸이 모두 비어 있으면 그중 첫 차로 옮기고, 무엇이든 적혀 있으면(잘못 적은 값 포함) 뺀 차의 거리는 버린다. */
   const toggleCar = (dutyId, carId) => {
     const set = picked.get(dutyId) ?? new Set();
     picked.set(dutyId, set);
     if (set.delete(carId)) {
       const rest = carsOf(dutyId);
-      if (!rest.some((c) => textOf(dutyId, c.id))) moveKm(kmKey(dutyId, carId), kmKey(dutyId, rest[0]?.id));
-      // 모두 뺀 뒤에는 근무 합계만 남긴다. 합계를 지워도 앞서 뺀 차의 계기가 되살아나지 않게 한다.
-      if (!rest.length) {
-        for (const car of live().cars) kmText.delete(kmKey(dutyId, car.id));
-      }
+      const removed = kmKey(dutyId, carId);
+      // 다른 차에 거리가 있으면 뺀 차의 계기는 다시 고를 때도 합산하지 않는다.
+      if (rest.some((c) => textOf(dutyId, c.id))) kmText.delete(removed);
+      else moveKm(removed, kmKey(dutyId, rest[0]?.id));
     } else {
       if (!set.size) moveKm(kmKey(dutyId), kmKey(dutyId, carId));
       set.add(carId);
@@ -123,8 +128,9 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
     const cars = carsOf(duty.id);
     const sum = h('strong');
     const drawSum = () => {
-      const km = cars.map((c) => parseKm(textOf(duty.id, c.id))).filter((n) => n !== null && !Number.isNaN(n)).reduce(addKm, null);
-      fill(sum, km === null ? '—' : formatKm(km));
+      const kms = cars.map((c) => parseKm(textOf(duty.id, c.id)));
+      const km = kms.filter((n) => n !== null).reduce(addKm, null);
+      fill(sum, kms.some(Number.isNaN) ? '계기를 확인해 주세요' : km === null ? '—' : formatKm(km));
     };
     drawSum();
     return [carPicker(duty), cars.length ? cars.map((c) => kmField(duty, cars.length > 1 ? 1 : done, c, drawSum)) : kmField(duty, done),
@@ -147,7 +153,7 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
   function carField(duty, key) {
     const problem = h('p', { class: 'form-error', role: 'alert' });
     const add = () => { const reason = addCar(duty.id); if (reason) { fill(problem, reason); input.focus(); } };
-    const input = h('input', { type: 'text', autocomplete: 'off', placeholder: '차 번호', 'aria-label': `${duty.name} 차 번호`, 'data-key': key, maxlength: NAME_MAX * 2, value: carText.get(duty.id),
+    const input = h('input', { type: 'text', autocomplete: 'off', placeholder: '차 번호', 'aria-label': `${duty.name} 차 번호`, 'data-key': key, value: carText.get(duty.id),
       onInput: () => { carText.set(duty.id, input.value); fill(problem); },
       onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } } });
     return h('div', { class: 'entry__newcar' }, h('div', { class: 'input-row' }, input, button('추가', add, { 'aria-label': `${duty.name} 차 번호 추가` })), problem);
@@ -163,16 +169,15 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
 
   function draw() {
     const all = live().duties;
-    const rest = all.filter((d) => !entries.has(d.id) && !d.hidden);
-    fill(chosen, entries.size ? all.filter((d) => entries.has(d.id)).map((d) => row(d, entries.get(d.id)))
+    const rest = all.filter((d) => !has(d.id) && !d.hidden);
+    fill(chosen, all.some((d) => has(d.id)) ? all.filter((d) => has(d.id)).map((d) => row(d, entries.get(d.id)))
       : h('li', { class: 'muted small' }, all.length ? '아래에서 근무를 고르세요.' : '아래에 근무 이름을 적으세요.'));
     fill(choices, rest.map((d) => h('button', { type: 'button', class: 'choice', 'data-choice': d.name, onClick: () => act(`${d.id}+`, () => change(d.id, field, 1)) }, dutyMark(d), h('span', null, d.name))));
   }
 
   const save = () => {
     if (newDuty.add() === false) return; // 적다 만 이름도 넣는다. 넣을 수 없으면 이유를 보여 주고 멈춘다.
-    for (const [dutyId, text] of [...carText]) { // 적다 만 차 번호도 마찬가지다
-      if (!text.trim() || !entries.get(dutyId)?.done) continue;
+    for (const [dutyId] of openCarText()) { // 적다 만 차 번호도 마찬가지다
       const problem = addCar(dutyId);
       if (!problem) continue;
       const input = root.querySelector(`[data-key="${CSS.escape(`${dutyId}/car-new`)}"]`);
@@ -180,7 +185,7 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
       input.focus();
       return;
     }
-    const used = added.filter((d) => entries.has(d.id));
+    const used = added.filter((d) => has(d.id));
     const duties = draft().map((e) => (e.cars ? { ...e, cars: e.cars.map((c) => ({ ...c, km: parseKm(c.km) })) } : { ...e, km: parseKm(e.km) }));
     const usedCars = addedCars.filter((c) => duties.some((e) => e.cars?.some((x) => x.carId === c.id)));
     const wrong = duties.flatMap((e) => e.cars?.map((c) => ({ dutyId: e.dutyId, ...c })) ?? [e]).find((x) => Number.isNaN(x.km));
@@ -200,7 +205,7 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
     h('div', { class: 'editor__note' }, h('div', { class: 'field' }, h('label', { for: 'day-note' }, '일기'), note, h('p', { class: 'small muted' }, SECURITY_NOTE)),
       error,
       h('div', { class: 'sheet__actions' }, button('저장', save, { kind: 'primary', 'data-testid': 'save-day' }), button('닫기', onClose)))));
-  return { isDirty: () => JSON.stringify(draft()) !== before || note.value !== day.note || !newDuty.isEmpty() || [...carText.values()].some((t) => t.trim()) };
+  return { isDirty: () => JSON.stringify(draft()) !== before || note.value !== day.note || !newDuty.isEmpty() || openCarText().length > 0 };
 }
 
 export function renderDutyPick(root, { state, onPick, onClose }) {

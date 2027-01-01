@@ -74,6 +74,10 @@ function write(next, expectedRaw, message) {
   return null;
 }
 
+/** 화면에 보이던 이름. 목록 순서나 색이 바뀐 것은 같은 것으로 본다. */
+const namesOf = (list, ids) => ids.map((id) => list.find((x) => x.id === id)?.name);
+const planOf = ({ date, duty, planned }) => [date, duty.id, duty.name, planned];
+
 /** 편집을 시작할 때의 내용과 지금 저장된 내용이 다르면 멈춘다. */
 function mustMatch(before, now, what) {
   if (JSON.stringify(before) !== JSON.stringify(now)) throw new Error(`다른 창에서 ${what} 바뀌어 저장하지 않았습니다. 닫고 다시 열어 확인해 주세요. 적던 글은 닫기 전에 복사해 두세요.`);
@@ -152,12 +156,14 @@ if (window.visualViewport) {
 function editDay(date) {
   refreshToday();
   const before = dayOf(state, date);
-  const { cars } = state;
+  const { cars, duties } = state;
   openSheet((root) => renderDayEditor(root, { state, date, today, onClose: dismiss,
     onSave: (day, added, addedCars, selectedCarIds) => commitAndClose((s) => {
       mustMatch(before, dayOf(s, date), '이 날의 기록이');
-      const names = (list) => list.filter((c) => selectedCarIds.has(c.id)).map((c) => [c.id, c.name]);
-      mustMatch(names(cars), names(s.cars), '고른 차가');
+      const dutyIds = [...before.duties, ...day.duties].map((e) => e.dutyId);
+      mustMatch(namesOf(duties, dutyIds), namesOf(s.duties, dutyIds), '이 날 근무의 이름이');
+      const carIds = [...selectedCarIds];
+      mustMatch(namesOf(cars, carIds), namesOf(s.cars, carIds), '고른 차가');
       const next = { ...s, duties: [...s.duties, ...added], cars: [...s.cars] };
       for (const car of addedCars) {
         const error = validateCar(next, car);
@@ -178,11 +184,11 @@ function openConfirm() {
   };
   openSheet((root) => renderConfirm(root, { items, onClose: dismiss,
     onResolve: (date, id, worked) => apply((s) => {
-      const find = (list) => list.find((p) => p.date === date && p.duty.id === id)?.planned;
+      const find = (list) => list.filter((p) => p.date === date && p.duty.id === id).map(planOf);
       mustMatch(find(items), find(pendingEntries(s, today)), '이 예정이');
       return resolvePlanned(s, date, id, worked, today);
     }),
-    onAll: () => apply((s) => { mustMatch(items, pendingEntries(s, today), '예정 근무가'); return resolveAll(s, today); }) }));
+    onAll: () => apply((s) => { mustMatch(items.map(planOf), pendingEntries(s, today).map(planOf), '예정 근무가'); return resolveAll(s, today); }) }));
 }
 
 function startFill() {
@@ -255,7 +261,11 @@ function editService() {
     } }));
 }
 
-const backup = () => download(`근무일기-백업-${today}.json`, serializeBackup(state));
+/** 다른 창이 방금 저장한 내용까지 담는다. 저장된 기록이 없어졌거나 읽을 수 없으면 화면에 있던 기록을 내보낸다. */
+function backup() {
+  const r = loadState(storage);
+  download(`근무일기-백업-${today}.json`, serializeBackup(r.kind === 'ok' ? r.state : state));
+}
 
 function summary(s) {
   const days = Object.values(s.days);
@@ -263,10 +273,17 @@ function summary(s) {
   return { done: sum('done'), planned: sum('planned'), km: days.flatMap((d) => d.duties).reduce((n, e) => addKm(n, entryKm(e)), null), notes: days.filter((d) => d.note).length, duties: s.duties.length, cars: s.cars.length, driven: days.some((d) => d.duties.some((e) => e.cars)) };
 }
 
-/** recovery: 읽지 못한 기록의 원문 */
+let lastImport = 0;
+
+/** file이 null이면 파일을 고르기 시작했다는 뜻이다. 앞서 고른 파일은 늦게 읽혀도 쓰지 않는다. recovery: 읽지 못한 기록의 원문 */
 async function importFile(file, recovery = null) {
-  let text;
-  try { text = await file.text(); } catch { toast('파일을 읽지 못했습니다. 다시 골라 주세요.', true); return; }
+  lastImport += 1;
+  if (!file) return;
+  const turn = lastImport;
+  const text = await file.text().catch(() => null);
+  if (turn !== lastImport) return;
+  if (text === null) { toast('파일을 읽지 못했습니다. 다시 골라 주세요.', true); return; }
+  if (sheet.open || filling) { toast('적고 있는 화면을 닫은 뒤 백업 파일을 다시 골라 주세요.', true); return; }
   const parsed = parseBackup(text);
   if (!parsed.ok) { toast(parsed.error, true); return; }
   if (recovery === null) { const failed = sync(); if (failed) { toast(failed, true); return; } }

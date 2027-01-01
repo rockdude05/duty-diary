@@ -22,7 +22,7 @@ export function newId() {
 
 /** 1·2판 기록을 3판으로. 늘어난 값(km, 차)은 선택이라 날짜별 기록은 그대로 둔다. */
 export function upgradeState(state) {
-  return state?.version === 1 || state?.version === 2 ? { ...state, version: STATE_VERSION, cars: [] } : state;
+  return state?.version === 1 || state?.version === 2 ? { cars: [], ...state, version: STATE_VERSION } : state;
 }
 
 const isKm = (n) => typeof n === 'number' && n >= 0 && n <= KM_MAX && Math.round(n * 10) / 10 === n;

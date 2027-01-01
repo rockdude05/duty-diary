@@ -1,5 +1,5 @@
 import { h, fill, button, dutyMark, formatDate, formatKm, sheetFrame } from './dom.js';
-import { COLOR_COUNT, NAME_MAX, MARK_MAX, cleanName, defaultMark, oldMarkDuties, makeDuty, makeCar } from '../domain/model.js';
+import { COLOR_COUNT, MARK_MAX, cleanName, defaultMark, oldMarkDuties, makeDuty, makeCar } from '../domain/model.js';
 import { hasRecords, hasCarRecords } from '../domain/records.js';
 
 const COLOR_NAMES = ['모래', '청록', '보라', '회색', '산호', '파랑', '초록', '분홍', '흰색'];
@@ -56,16 +56,17 @@ export function renderSettings(root, { state, version, offline, standalone, ipad
       h('p', { class: 'small muted' }, `근무 일기 ${version}`)));
 }
 
+/** onFile은 고르는 창을 열 때 null로, 고른 뒤 그 파일로 부른다. */
 export function filePick(label, onFile) {
   const input = h('input', { type: 'file', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', accept: 'application/json,.json', 'data-testid': 'import-file',
     onChange: () => { const [file] = input.files; input.value = ''; if (file) onFile(file); } });
-  return [button(label, () => input.click()), input];
+  return [button(label, () => { onFile(null); input.click(); }), input];
 }
 
 export function renderDutyForm(root, { state, duty, onSave, onDelete, onClose }) {
   const base = duty ?? makeDuty(state, '');
-  const name = h('input', { type: 'text', id: 'duty-name', maxlength: NAME_MAX * 2, autocomplete: 'off', value: base.name });
-  const mark = h('input', { type: 'text', id: 'duty-mark', maxlength: MARK_MAX * 2, autocomplete: 'off', value: base.mark });
+  const name = h('input', { type: 'text', id: 'duty-name', autocomplete: 'off', value: base.name });
+  const mark = h('input', { type: 'text', id: 'duty-mark', autocomplete: 'off', value: base.mark });
   // 지금 규칙과 같은 표시만 이름을 따라간다. 예전 규칙의 표시나 직접 고친 표시는 저절로 바꾸지 않는다.
   let follow = !duty || base.mark === defaultMark(base.name);
   const hidden = h('input', { type: 'checkbox', checked: base.hidden });
@@ -101,7 +102,7 @@ export function renderDutyForm(root, { state, duty, onSave, onDelete, onClose })
 
 export function renderCarForm(root, { state, car, onSave, onDelete, onClose }) {
   const base = car ?? makeCar('');
-  const name = h('input', { type: 'text', id: 'car-name', maxlength: NAME_MAX * 2, autocomplete: 'off', value: base.name, onInput: () => fill(error) });
+  const name = h('input', { type: 'text', id: 'car-name', autocomplete: 'off', value: base.name, onInput: () => fill(error) });
   const hidden = h('input', { type: 'checkbox', checked: base.hidden });
   const error = h('p', { class: 'form-error', role: 'alert' });
   const value = () => ({ ...base, name: cleanName(name.value), hidden: hidden.checked });
