@@ -75,6 +75,10 @@ export function renderDayEditor(root, { state, date, today, onSave, onClose }) {
     if (set.delete(carId)) {
       const rest = carsOf(dutyId);
       if (!rest.some((c) => textOf(dutyId, c.id))) moveKm(kmKey(dutyId, carId), kmKey(dutyId, rest[0]?.id));
+      // 모두 뺀 뒤에는 근무 합계만 남긴다. 합계를 지워도 앞서 뺀 차의 계기가 되살아나지 않게 한다.
+      if (!rest.length) {
+        for (const car of live().cars) kmText.delete(kmKey(dutyId, car.id));
+      }
     } else {
       if (!set.size) moveKm(kmKey(dutyId), kmKey(dutyId, carId));
       set.add(carId);
